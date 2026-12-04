@@ -1,12 +1,15 @@
 <!doctype html>
 <!--
-  Page Reader's TV page (SPEC.md C2, C4; Approach › TV protocol; the Vedi refresh, 2026-11-19). A static page the TV
-  loads when Page Reader casts, published from the private bobbin repo's receiver/ folder to the public
-  ericpberry/bobbin-cast repo (GitHub Pages) by scripts/publish-receiver.sh. The text being read and its timings
-  come from the phone on the app's Cast channel (urn:x-cast:app.bobbin, unchanged); the
-  audio comes from the phone over the home network. Nothing else is fetched except Google's Cast receiver library.
-  Add ?preview=reading (or idle, paused, end) to see a state in a browser, and &touch=1 to see it as a smart display.
-  Structure and Cast handling from Spool's receiver (ericpberry/spool@d33f07b, receiver/); screens drawn to
+  Page Reader's TV page (SPEC.md C2, C4; Approach › TV protocol; the Vedi refresh, 2026-11-19; on the family's TV page
+  kit since stage 4 of the family pass). A static page the TV loads when Page Reader casts, published from the private
+  bobbin repo's receiver/ folder, with the kit from family/cast/receiver/ beside it as kit/, to the public
+  ericpberry/bobbin-cast repo (GitHub Pages) by scripts/publish-receiver.sh. The text being read and its timings come
+  from the phone on the app's Cast channel (urn:x-cast:app.bobbin, unchanged); the audio comes from the phone over the
+  home network. Nothing else is fetched except Google's Cast receiver library.
+  Add ?preview=reading (or still, idle, paused, voicing, starting, lost, end) to see a state in a browser, &touch=1 to
+  see it as a smart display, &at=SECONDS to hold the clock, &tv=NAME for the idle footer, &underline=0 for the
+  sentence line, &scale=N for the TV text size. Tests: ?stub=1 (localhost only) swaps in the kit's Cast stub, served
+  beside this folder as ../cast_stub/ (family/cast/receiver/test/serve.js). Screens first drawn to
   docs/mockups/TV.dc.html.
 -->
 <html lang="en">
@@ -14,27 +17,40 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Page Reader</title>
+  <link rel="stylesheet" href="kit/kit.css">
   <link rel="stylesheet" href="style.css">
-  <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search);
+      var local = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+      var mode = q.has('preview') ? 'preview' : (q.get('stub') === '1' && local ? 'stub' : 'cast');
+      window.VEDI_KIT_MODE = mode;
+      if (mode === 'cast') document.write('<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"><\/script>');
+      else if (mode === 'stub') { window.CAST_STUB_APP_NS = 'urn:x-cast:app.bobbin'; document.write('<script src="../cast_stub/cast_stub.js"><\/script>'); }
+    })();
+  </script>
+  <script src="kit/kit.js"></script>
 </head>
 <body tabindex="-1">
   <audio id="audio"></audio>
-  <div id="stage" class="stage">
+  <div id="stage">
 
     <main id="idle" class="screen idle">
       <img class="wordmark-big" src="wordmark.svg" alt="Page Reader">
       <p class="hint">Ready to read from Page Reader on your phone</p>
+      <div class="vk-foot"><span class="vk-tv"></span><span>No history is kept on this TV</span></div>
     </main>
 
     <main id="reading" class="screen reading" hidden>
       <section class="main">
         <header class="top">
           <img class="wordmark" src="wordmark.svg" alt="Page Reader">
-          <span id="speed" class="mono"></span>
+          <!-- ui-speed-tv-page: the kit's speed corner; " · voicing…" while the phone voices the next part. -->
+          <span class="vk-speed" hidden><span id="speed" class="vk-speed-value"></span><span class="vk-voicing"> · voicing…</span></span>
         </header>
         <h1 id="title" class="title"></h1>
         <p id="meta" class="mono meta"></p>
-        <p id="text" class="text"></p>
+        <div id="text" class="text vk-text vk-word-mode"></div>
         <div class="grow"></div>
         <div id="bar" class="bar"></div>
       </section>
@@ -47,11 +63,13 @@
           <p id="next" class="next"></p>
         </div>
       </aside>
-      <span id="paused" class="paused" hidden>Paused</span>
-      <nav id="touch" class="touch">
-        <button data-ask="previous" aria-label="Previous sentence">⏮</button>
-        <button data-ask="toggle" class="pp" aria-label="Pause">❚❚</button>
-        <button data-ask="next" aria-label="Next sentence">⏭</button>
+      <!-- The family's one paused chip (ui-tv-paused); not on touch displays, where the Play button says it. -->
+      <span id="paused" class="vk-paused-chip"><span class="vk-glyph">❚❚</span> Paused</span>
+      <!-- Touch displays (ui-tv-touch-buttons): the family's SVG buttons, drawn by the kit; Page Reader's steps. -->
+      <nav id="touch" class="vk-touch">
+        <button type="button" data-ask="previous" data-vk-icon="previous" aria-label="Previous sentence"></button>
+        <button type="button" data-ask="toggle" data-vk-icon="playpause" class="vk-play" aria-label="Pause"></button>
+        <button type="button" data-ask="next" data-vk-icon="next" aria-label="Next sentence"></button>
       </nav>
     </main>
 
@@ -65,6 +83,26 @@
         <p class="hint">Choose it on your phone to keep listening.</p>
       </div>
     </main>
+
+    <!-- ui-tv-missing-states: the phone's first part is on its way (the item's title from the LOAD or the outline). -->
+    <section id="starting" class="screen vk-msg" hidden>
+      <div class="vk-center">
+        <span class="vk-spin"></span>
+        <span class="vk-h" id="startTitle">Starting…</span>
+        <span class="vk-p">Your phone is voicing the first part</span>
+      </div>
+    </section>
+
+    <!-- ui-tv-missing-states: the phone stopped answering (the kit's heartbeat, or it dropped off the session). -->
+    <section id="lost" class="screen vk-msg" hidden>
+      <div class="vk-center">
+        <span class="vk-spin"></span>
+        <span class="vk-h">Lost contact with your phone</span>
+        <span class="vk-p">Keep Page Reader open on the same Wi-Fi. It picks up again by itself.</span>
+        <span class="vk-kept">Your place is kept</span>
+      </div>
+      <span class="vk-corner vk-lost-timer">Trying for 0:00</span>
+    </section>
 
   </div>
   <script src="receiver.js"></script>
