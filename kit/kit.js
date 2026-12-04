@@ -13,7 +13,10 @@
 // The shared envelope on the app's channel (code-media-tv-messages, answer e):
 //   phone → TV  hello {v, tvName}   ping {at}   pong {at}
 //   TV → phone  ping {at}           pong {at}
-// Everything else goes to the page's onMessage.
+// Everything else goes to the page's onMessage. Every message a phone sends carries a rising seq (family-cast numbers
+// them; Web to TV numbers its own): one at or below the last this page took from that phone is old (a repeat, or
+// overtaken) and is dropped. hello starts that phone's count again; a message without seq (an older app) is taken.
+// The cases both sides test: test/envelope-fixtures.json.
 (function (global) {
   'use strict';
 
@@ -57,6 +60,8 @@
 
   function $(id) { return document.getElementById(id); }
   function all(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+  /** A remote key's family name ('ok', 'left', 'playpause', 'back', ...), or null; for a page's keyup or its own checks. */
+  function keyName(e) { return (e && (KEY[e.key] || KEYCODE[e.keyCode])) || null; }
   function cls(el, name, on) { if (el) el.classList.toggle(name, !!on); }
   function now() { return Date.now(); }
 
@@ -155,7 +160,7 @@
     var S = {
       phone: null, lastHeard: 0, everHeard: false, ponged: false, lostSince: 0,
       playingId: null, endedFor: null, paused: false, waiting: false, touch: false, tvName: '',
-      lastKeyAt: 0, restTimer: null, restKind: null, sent: []
+      lastKeyAt: 0, restTimer: null, restKind: null, sent: [], seqs: {}
     };
     var context = null, player = null, stage = $(opts.stage || 'stage');
 
@@ -179,9 +184,12 @@
     }
     global.addEventListener('resize', fit);
 
+    // A page that names its touch layout otherwise (Web to TV's body.touch-ui) sets touchClass; kit.css's touch rules
+    // (body.touch ...) then don't apply, so such a page draws its own touch controls.
+    var TOUCH_CLASS = opts.touchClass || 'touch';
     function setTouch(on) {
       S.touch = !!on;
-      cls(body, 'touch', S.touch);
+      cls(body, TOUCH_CLASS, S.touch);
       fit();
       call('onTouch', S.touch);
     }
@@ -193,6 +201,8 @@
     function ask(type, extra) {
       var msg = { type: type };
       if (extra) Object.keys(extra).forEach(function (k) { msg[k] = extra[k]; });
+      // outgoing(msg): the page's envelope on everything the TV sends, the kit's ping and pong too (Web to TV's seq).
+      if (typeof opts.outgoing === 'function') msg = opts.outgoing(msg) || msg;
       S.sent.push(msg);
       if (S.sent.length > 200) S.sent.shift();
       if (!context) { if (MODE === 'preview') console.log('[kit] ask', msg); return msg; }
@@ -223,7 +233,8 @@
       if (!!S.lostSince === !!on) return;
       S.lostSince = on ? now() - (agoMs || 0) : 0;
       cls(body, 'vk-lost', on);
-      if (on) restAfter('lost'); else if (S.restKind === 'lost') cancelRest();
+      // restAfterLost: false leaves a lost phone's rest to the page (Web to TV keeps its board while the video plays).
+      if (on) { if (opts.restAfterLost !== false) restAfter('lost'); } else if (S.restKind === 'lost') cancelRest();
       lostTimer();
       call('onPhoneLost', !!on);
     }
@@ -231,22 +242,47 @@
       var text = 'Trying for ' + clock(S.lostSince ? (now() - S.lostSince) / 1000 : 0);
       all('.vk-lost-timer').forEach(function (e) { e.textContent = text; });
     }
+    // pongFirst (default true): only a phone that has answered a ping can be lost. false: any phone that has spoken
+    // (an app whose phones have always answered pings, Web to TV).
     function tick() {
-      if (S.ponged && !S.lostSince && watching() && now() - S.lastHeard > T.PHONE_LOST_MS) setLost(true);
+      var answers = S.ponged || (opts.pongFirst === false && S.everHeard);
+      if (answers && !S.lostSince && watching() && now() - S.lastHeard > T.PHONE_LOST_MS) setLost(true);
       if (S.lostSince) lostTimer();
       call('onTick');
+    }
+
+    /**
+     * seq (code-media-tv-messages): whether a message is older than one already taken from the same phone. Read from
+     * the message as sent, before the page's decode (which may give a missing seq a default). hello always counts, and
+     * starts the phone's count again (a new session, a restarted app); no seq, or not a number: always taken.
+     */
+    function stale(type, seq, from) {
+      if (typeof seq !== 'number' || !isFinite(seq)) return false;
+      var key = from || '';
+      if (type !== 'hello' && Object.prototype.hasOwnProperty.call(S.seqs, key) && seq <= S.seqs[key]) return true;
+      S.seqs[key] = seq;
+      return false;
     }
 
     function onCustom(event) {
       var m = event.data;
       if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return; } }
       if (!m || typeof m.type !== 'string') return;
+      var type = m.type, seq = m.seq;
+      // decode(m): the page's reading of a message; null drops it before it counts as the phone speaking (an unknown
+      // type, a malformed one, one meant for the phone).
+      if (typeof opts.decode === 'function') { m = call('decode', m); if (!m || typeof m.type !== 'string') return; }
+      // An old message is dropped the same way: it doesn't count as the phone speaking either.
+      if (stale(type, seq, event.senderId)) return;
       if (event.senderId) S.phone = event.senderId;
       heard();
-      if (m.type === 'ping') { ask('pong', { at: m.at }); return; }
-      if (m.type === 'pong') { S.ponged = true; return; }
-      if (m.type === 'hello') { setTvName(m.tvName); call('onHello', m); return; }
-      call('onMessage', m, event.senderId);
+      if (m.type === 'ping') ask('pong', { at: m.at });
+      else if (m.type === 'pong') S.ponged = true;
+      else if (m.type === 'hello') { setTvName(m.tvName); call('onHello', m); }
+      else call('onMessage', m, event.senderId);
+      // onHeard(m): every message, the envelope's too, once the kit has taken it (Web to TV redraws and, on a phone's
+      // first word after a reload, sends its state at once).
+      call('onHeard', m, event.senderId);
     }
 
     // ---- the rest: back to the idle screen after 5 minutes (Web to TV R-67) ---------------------------------------------
@@ -311,10 +347,12 @@
 
     // ---- keys: one action per press, at most every 0.7 s; repeats ignored (D-113) ---------------------------------------
     function onKey(e) {
-      var k = KEY[e.key] || KEYCODE[e.keyCode];
+      var k = keyName(e);
       if (!k) return;
       e.preventDefault();
-      if (e.repeat) return;
+      // allowRepeat(name, e): a held key the page lets repeat (Web to TV's Left/Right on its timeline), still at most
+      // one action every 0.7 s.
+      if (e.repeat && !(typeof opts.allowRepeat === 'function' && call('allowRepeat', k, e))) return;
       var t = now();
       if (t - S.lastKeyAt < T.KEY_THROTTLE_MS) return;
       S.lastKeyAt = t;
@@ -427,5 +465,5 @@
     return kit;
   }
 
-  global.VediKit = { MODE: MODE, T: T, start: start, speedLabel: speedLabel, clock: clock, spokenText: spokenText, markSpoken: markSpoken, icons: ICONS };
+  global.VediKit = { MODE: MODE, T: T, start: start, speedLabel: speedLabel, clock: clock, spokenText: spokenText, markSpoken: markSpoken, icons: ICONS, keyName: keyName };
 })(window);

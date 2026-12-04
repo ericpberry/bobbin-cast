@@ -6,4 +6,4 @@ text being read and plays the audio from the phone over the home network. Nothin
 
 Fonts: Bricolage Grotesque, Instrument Sans, and IBM Plex Mono, under the SIL Open Font License (texts in kit/fonts/).
 
-Published from the app's source (commit 4238f93); changes made here are overwritten.
+Published from the app's source (commit 0fea118); changes made here are overwritten.
