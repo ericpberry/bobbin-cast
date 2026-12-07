@@ -169,12 +169,16 @@
 
   // ---- input: TV remote keys (the kit names them, one per press, at most every 0.7 s), smart display touch ---------
 
-  /** ui-tv-remote-keys: on the text, Left/Right step a sentence (the phone's step), OK and Play/Pause play or pause. */
+  /**
+   * ui-tv-remote-keys, update plan T3: on the text, Left/Right step a sentence (the phone's step: the first Left goes to
+   * the start of the sentence, another within 3 s to the one before), and so do the track and rewind/fast-forward keys;
+   * OK and Play/Pause play or pause. Back is the kit's (stopOnLeave): it asks first, then stops casting.
+   */
   function onKey(k) {
     if (screen !== "reading") return;
     const paused = kit ? kit.isPaused() : false;
-    if (k === "right" || k === "next") ask("next");
-    else if (k === "left" || k === "previous") ask("previous");
+    if (k === "right" || k === "next" || k === "forward") ask("next");
+    else if (k === "left" || k === "previous" || k === "rewind") ask("previous");
     else if (k === "ok" || k === "playpause" || (k === "play" && paused) || (k === "pause" && !paused)) ask("toggle");
   }
 
@@ -190,6 +194,9 @@
 
   kit = VediKit.start({
     namespace: NAMESPACE,
+    // Update plan T1 (FAM-82): Home on the TV ends the cast and the phone shows Paused at the TV's place; Back shows
+    // "Press Back again to stop casting" and a second Back within 3 s does the same. Nothing is kept on the TV.
+    stopOnLeave: true,
     mediaElement: "audio",
     onMessage: onMessage,
     onItem: onItem,

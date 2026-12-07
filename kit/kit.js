@@ -32,7 +32,9 @@
     FINISH_HOLD_MS: 2000,   // an item's finish counts only if it is still true this much later (a skip reports one)
     KEY_THROTTLE_MS: 700,   // one remote action per press, at most this often
     REST_MS: 300000,        // the end and a lost phone give way to the idle screen after 5 min (a still board burns in)
-    TICK_MS: 1000
+    TICK_MS: 1000,
+    BACK_AGAIN_MS: 3000,    // stopOnLeave: "Press Back again to stop casting" shows this long; a Back within it leaves
+    LEAVE_STOP_MS: 300      // stopOnLeave: the page ends the session this long after telling the phone it left
   };
   if (global.VEDI_KIT_TIMINGS && MODE !== 'cast') {
     Object.keys(global.VEDI_KIT_TIMINGS).forEach(function (k) { T[k] = global.VEDI_KIT_TIMINGS[k]; });
@@ -160,7 +162,8 @@
     var S = {
       phone: null, lastHeard: 0, everHeard: false, ponged: false, lostSince: 0,
       playingId: null, endedFor: null, paused: false, waiting: false, touch: false, tvName: '',
-      lastKeyAt: 0, restTimer: null, restKind: null, sent: [], seqs: {}
+      lastKeyAt: 0, restTimer: null, restKind: null, sent: [], seqs: {},
+      leaveUntil: 0, left: false
     };
     var context = null, player = null, stage = $(opts.stage || 'stage');
 
@@ -345,6 +348,47 @@
       }
     }
 
+    // ---- leaving the screen (update plan T1, FAM-82; the lab's stage 0 check TV-HOMEBACK) ----------------------------
+    // stopOnLeave: true (the reading pages, Live Threads' and Page Reader's): Home on the TV ends the cast, and Back
+    // asks first. The Lab TV tells a page about Home only by document.visibilitychange -> hidden (Cast's own visibility
+    // and standby events never fire there), and about Back by a keydown the kit names 'back'. Leaving tells the phone
+    // only that the page left ({type: 'left'}; the place is the Cast player's and nothing is kept on the TV), then ends
+    // the session, so the phone shows Paused at the TV's place. Back's ask is Web to TV's D-94 (receiver.js
+    // backToExit), in the kit's words: "Press Back again to stop casting" for 3 s; a second Back within it leaves.
+    // Without the option (Web to TV, which has its own), Back goes to the page's onKey as before and Home does nothing.
+    function backHint() {
+      var h = document.querySelector('.vk-back-hint');
+      if (!h) {
+        h = document.createElement('div');
+        h.className = 'vk-back-hint';
+        h.setAttribute('role', 'status');
+        h.hidden = true;
+        h.textContent = 'Press Back again to stop casting';
+        (stage || body).appendChild(h);
+      }
+      return h;
+    }
+    function leave(how) {
+      if (S.left) return;
+      S.left = true;
+      S.leaveUntil = 0;
+      backHint().hidden = true;
+      ask('left');
+      call('onLeave', how);
+      setTimeout(function () { try { if (context && context.stop) context.stop(); } catch (e) { console.warn('[kit] stop', e); } }, T.LEAVE_STOP_MS);
+    }
+    function backTwice() {
+      var t = now();
+      if (t < S.leaveUntil) { leave('back'); return; }
+      S.leaveUntil = t + T.BACK_AGAIN_MS;
+      var h = backHint();
+      h.hidden = false;
+      setTimeout(function () { if (now() >= S.leaveUntil) h.hidden = true; }, T.BACK_AGAIN_MS);
+    }
+    if (opts.stopOnLeave && MODE !== 'preview') {
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') leave('home'); });
+    }
+
     // ---- keys: one action per press, at most every 0.7 s; repeats ignored (D-113) ---------------------------------------
     function onKey(e) {
       var k = keyName(e);
@@ -353,6 +397,8 @@
       // allowRepeat(name, e): a held key the page lets repeat (Web to TV's Left/Right on its timeline), still at most
       // one action every 0.7 s.
       if (e.repeat && !(typeof opts.allowRepeat === 'function' && call('allowRepeat', k, e))) return;
+      // stopOnLeave: Back is the kit's (it asks, then leaves); never throttled, so a quick second press counts.
+      if (opts.stopOnLeave && k === 'back') { backTwice(); return; }
       var t = now();
       if (t - S.lastKeyAt < T.KEY_THROTTLE_MS) return;
       S.lastKeyAt = t;
@@ -390,6 +436,9 @@
       isTouch: function () { return S.touch; },
       isPaused: function () { return S.paused; },
       isLost: function () { return !!S.lostSince; },
+      /** stopOnLeave: the page left the screen (Home, Back twice) and ended the cast; leave('…') does it by hand. */
+      hasLeft: function () { return S.left; },
+      leave: leave,
       setTouch: setTouch, setPaused: setPaused, setWaiting: setWaiting, setTvName: setTvName,
       setLost: setLost, restAfter: restAfter, cancelRest: cancelRest,
       /** The speed corner (row ui-speed-tv-page): every .vk-speed-value shows it; null hides the corner. */
