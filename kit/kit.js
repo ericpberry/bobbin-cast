@@ -404,7 +404,31 @@
       S.lastKeyAt = t;
       call('onKey', k, e);
     }
-    document.addEventListener('keydown', onKey);
+    // Where the kit hears the keys (FAM-105; the final lab check, Dec 7, T1 and T3). On a Google TV the Cast framework
+    // loads its D-pad controls (cast_receiver_framework_controls_dpad_tv.js): their TOUCH-CONTROLS element takes the
+    // focus, so every remote key is aimed at it, and it stops the key there. A listener on document in the bubble phase
+    // (the kit's until v31) never heard one; a listener in the capture phase hears it on the way down, before the target.
+    // So the kit takes a named key on document in the capture phase (after a page's own capture listener there, as
+    // before), and stops it there: the framework's controls never act on it (the page draws its own controls, row
+    // ui-tv-cast-paused-overlay), so Back stays the kit's and Play/Pause acts once. Should anything stop a key before
+    // document (on window), the kit still hears it once: on window it prevents the key's default at once (Back would
+    // leave the page) and takes it just after the dispatch if document never saw it. Touch displays send no keys.
+    var taken = new WeakSet();
+    function takeKey(e) {
+      if (taken.has(e)) return;
+      taken.add(e);
+      onKey(e);
+    }
+    global.addEventListener('keydown', function (e) {
+      if (!keyName(e)) return;
+      e.preventDefault();
+      setTimeout(function () { takeKey(e); }, 0);
+    }, true);
+    document.addEventListener('keydown', function (e) {
+      if (!keyName(e)) return;
+      takeKey(e);
+      e.stopPropagation();
+    }, true);
 
     // ---- touch buttons: data-ask asks the phone; data-vk-icon draws the family icon ---------------------------------------
     all('[data-vk-icon]').forEach(function (b) {
