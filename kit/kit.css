@@ -30,6 +30,10 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 body:focus { outline: none; }
 /* Row ui-tv-cast-paused-overlay: Cast's own player layer never covers the page; the page's chip says Paused. */
 cast-media-player { display: none !important; }
+/* Its D-pad controls too (FAM-112; Google TV's cast_receiver_framework_controls_dpad_tv.js), which show over the page's
+   bar on a pause: never seen, never hit, but kept in place and focusable, since they hold the focus the kit hears the
+   keys through (FAM-105) and Web to TV's page reads it (WT-171). So no display or visibility here. */
+touch-controls { opacity: 0 !important; pointer-events: none !important; }
 #stage { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); transform-origin: 0 0; overflow: hidden; background: var(--ground); }
 
 /* The idle footer (row ui-tv-idle-footer, Web to TV's): which TV this is, and that nothing is kept. */
