@@ -34,7 +34,8 @@
     REST_MS: 300000,        // the end and a lost phone give way to the idle screen after 5 min (a still board burns in)
     TICK_MS: 1000,
     BACK_AGAIN_MS: 3000,    // stopOnLeave: "Press Back again to stop casting" shows this long; a Back within it leaves
-    LEAVE_STOP_MS: 300      // stopOnLeave: the page ends the session this long after telling the phone it left
+    LEAVE_STOP_MS: 300,     // stopOnLeave: the page ends the session this long after telling the phone it left
+    HELD_MS: 800            // "Paused" and "voicing…" show only once they have lasted this long (body.vk-*-held)
   };
   if (global.VEDI_KIT_TIMINGS && MODE !== 'cast') {
     Object.keys(global.VEDI_KIT_TIMINGS).forEach(function (k) { T[k] = global.VEDI_KIT_TIMINGS[k]; });
@@ -161,7 +162,7 @@
     var body = document.body;
     var S = {
       phone: null, lastHeard: 0, everHeard: false, ponged: false, lostSince: 0,
-      playingId: null, endedFor: null, paused: false, waiting: false, touch: false, tvName: '',
+      playingId: null, endedFor: null, rested: null, paused: false, waiting: false, touch: false, tvName: '', heldTimers: {},
       lastKeyAt: 0, restTimer: null, restKind: null, sent: [], seqs: {},
       leaveUntil: 0, left: false
     };
@@ -229,6 +230,7 @@
     function heard() {
       S.lastHeard = now();
       S.everHeard = true;
+      if (S.rested && S.rested.kind === 'lost') S.rested = null; // the phone is back: its item may start over
       if (S.lostSince) setLost(false);
     }
     /** Phone lost on or off; agoMs backdates "Trying for" (a preview's still picture). */
@@ -296,6 +298,8 @@
         var k = S.restKind;
         S.restTimer = null; S.restKind = null;
         // Resting forgets the item, so a phone that comes back later starts over (the page asks for the item again).
+        // It remembers which item it put away, so a late status for it doesn't bring "Starting" back (FAM-120).
+        S.rested = S.playingId ? { id: S.playingId, kind: k } : null;
         S.playingId = null; S.endedFor = null;
         if (k === 'lost') { S.lostSince = 0; cls(body, 'vk-lost', false); call('onPhoneLost', false); }
         call('onRest', k);
@@ -312,9 +316,22 @@
       var c = media && media.customData;
       return c ? (c.mediaId || c.itemId || null) : null;
     }
+    /**
+     * The player reports a pause at one item's end and a wait at the next one's start, about 0.2 s each (Later Today's
+     * lab, LTD; FAM-120). What a person reads (the paused chip, " · voicing…", a page's own room for them) follows
+     * body.vk-paused-held and body.vk-waiting-held, set once the state has lasted HELD_MS and gone at once with it;
+     * the touch buttons and a page's logic keep body.vk-paused and body.vk-waiting, which follow at once.
+     */
+    function held(name, on) {
+      if (!on) { clearTimeout(S.heldTimers[name]); S.heldTimers[name] = null; cls(body, name + '-held', false); return; }
+      if (S.heldTimers[name]) return;
+      if (MODE === 'preview') { cls(body, name + '-held', true); return; } // a still picture of a state
+      S.heldTimers[name] = setTimeout(function () { cls(body, name + '-held', true); }, T.HELD_MS);
+    }
     function setPaused(p) {
       S.paused = !!p;
       cls(body, 'vk-paused', S.paused);
+      held('vk-paused', S.paused);
       all('[data-vk-icon="playpause"]').forEach(function (b) { b.setAttribute('aria-label', S.paused ? 'Play' : 'Pause'); });
       call('onPaused', S.paused);
     }
@@ -322,20 +339,28 @@
       if (S.waiting === !!w) return;
       S.waiting = !!w;
       cls(body, 'vk-waiting', S.waiting);
+      held('vk-waiting', S.waiting);
       call('onWaiting', S.waiting);
     }
     function onStatus() {
       var media = player.getMediaInformation();
       var id = itemKey(media);
+      if (id && S.rested && S.rested.id === id) return; // put away by the rest: only a new start brings it back
       if (id && id !== S.playingId) {
         S.playingId = id;
         S.endedFor = null;
+        S.rested = null;
         call('onItem', id, media);
       }
     }
+    /** A new start of an item the rest put away: a load, or (the phone still there) playing again. */
+    function startedAgain(loading) {
+      if (S.rested && (loading || S.rested.kind !== 'lost')) S.rested = null;
+    }
     function onMediaStatus(e) {
-      onStatus();
       var st = e && e.mediaStatus;
+      if (st && st.playerState === 'PLAYING') startedAgain(false);
+      onStatus();
       if (!st) return;
       if (st.playerState === 'PAUSED') setPaused(true);
       else if (st.playerState === 'PLAYING') { setPaused(false); setWaiting(false); }
@@ -502,6 +527,7 @@
     context.addCustomMessageListener(NS, onCustom);
     player.addEventListener(Ev.PLAYER_LOADING, function (e) {
       var m = (e && e.media) || player.getMediaInformation();
+      startedAgain(true);
       setWaiting(true);
       call('onLoading', m);
     });

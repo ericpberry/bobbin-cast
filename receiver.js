@@ -103,6 +103,26 @@
   }
 
   /**
+   * PR-108: while paused the chip stands at the bottom left, and eight lines of text reached under it (the Lab TV, Dec
+   * 11). The text then ends above the chip, on a whole line, with the word or sentence it stopped at ([at]) in view.
+   * Playing ([at] null), and on a touch display (no chip), it has its whole box.
+   */
+  let fitted = "";
+  function fit(at) {
+    const box = $("text"), chip = $("paused");
+    box.style.maxHeight = "";
+    box.scrollTop = 0;
+    if (!at || !chip.offsetHeight) return;
+    const room = chip.offsetTop - 8 - box.offsetTop;
+    if (box.offsetHeight <= room) return;
+    const line = parseFloat(getComputedStyle(box).lineHeight);
+    const height = Math.max(1, Math.floor(room / line)) * line;
+    box.style.maxHeight = `${height}px`;
+    const bottom = at.el.offsetTop - box.offsetTop + at.el.offsetHeight;
+    box.scrollTop = Math.max(0, Math.ceil((bottom - height) / line)) * line;
+  }
+
+  /**
    * Every frame: the spoken sentence (the last one started; the first before any) and word (while it is said) from the
    * page's own audio clock, the meta line, and the bar.
    */
@@ -118,6 +138,9 @@
     let wi = -1;
     for (let i = 0; i < words.length; i++) if (words[i].start <= t && t < words[i].end + 60) wi = i;
     words.forEach((w, i) => w.el.classList.toggle("now", i === wi));
+    // The chip itself, not the class: from vedi-family v41 the kit shows it only once the pause has lasted 0.8 s.
+    const held = document.body.classList.contains("vk-paused") && $("paused").offsetHeight ? [chunk.id, si, wi, document.documentElement.style.getPropertyValue("--scale")].join("|") : "";
+    if (held !== fitted) { fitted = held; fit(held ? (words[wi] || spans[si]) : null); }
     const sec = Math.floor(t / 1000);
     if (sec === lastSecond) return;
     lastSecond = sec;
