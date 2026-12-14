@@ -76,14 +76,16 @@ body.vk-waiting-held .vk-speed .vk-voicing { display: inline; }
 .vk-msg .vk-corner { position: absolute; right: 48px; bottom: 36px; font: 500 calc(18px * var(--scale)) var(--mono); color: var(--secondary); }
 /* Working (the status taxonomy, FAM-145): no spinners. A waiting screen has a short track under its heading with a bar
    in the app colour sliding along it (the research version, seen on the Lab TV Dec 11: about 6 px of 1080 reads from
-   across the room, so never thinner than 4 px here). The track is the app colour faint on the ground. .vk-spin is the
+   across the room, so never thinner than 4 px here). The track is the app colour at 30% on the ground (Rule C, FAM-155: at least 1.5:1 for every app's accent; the Kotlin
+   TvWaitingBar.TRACK_ALPHA is the same number). The animation starts 0.5 s into its first pass (negative delay), so a screenshot
+   taken at load already shows the bar on the track. .vk-spin is the
    old spinner's name, kept so a page written for it gets the bar, still under the heading wherever it sits in the
    markup (flex order). With reduced motion (the phone's body.still or the TV's own setting) the bar stands still in
    the middle of the track. */
 .vk-bar, .vk-spin { display: block; position: relative; overflow: hidden; width: 200px; height: 4px; border-radius: 2px; flex: none; }
-.vk-bar::before, .vk-spin::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: var(--accent); opacity: 0.18; }
+.vk-bar::before, .vk-spin::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: var(--accent); opacity: 0.30; }
 .vk-bar::after, .vk-spin::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 30%; border-radius: 2px; background: var(--accent);
-  transform: translateX(117%); animation: vk-slide 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+  transform: translateX(117%); animation: vk-slide 1.4s cubic-bezier(0.4, 0, 0.2, 1) -0.5s infinite; }
 @keyframes vk-slide { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
 .vk-msg .vk-center > * { order: 2; }
 .vk-msg .vk-center > .vk-h { order: 0; }
