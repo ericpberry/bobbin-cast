@@ -47,7 +47,13 @@
 
   /** What doc and status both carry: the speed (the kit's corner), the TV text size and the underline switch. */
   function settings(m) {
-    if (m.speed != null) { speed = Number(m.speed) || speed; if (kit) kit.setSpeed(m.speed); }
+    if (m.speed != null) {
+      // C-313: the time left goes by the speed, also while the clock stands.
+      const was = speed;
+      speed = Number(m.speed) || speed;
+      if (speed !== was) lastSecond = -1;
+      if (kit) kit.setSpeed(m.speed);
+    }
     // ui-tv-text-size: Small, Medium, Large from the phone's "Text on TV" (0.85, 1, 1.2).
     if (m.scale != null && isFinite(Number(m.scale))) {
       document.documentElement.style.setProperty("--scale", String(Math.min(1.5, Math.max(0.75, Number(m.scale)))));
@@ -213,6 +219,15 @@
     ask("want", { id });
   }
 
+  // From live-threads@53ef9c4:receiver/receiver.js, adapted: this page's screens.
+  /**
+   * PR-151: after a long pause Android puts the app to sleep, and only opening it on the phone brings it back. While it reads
+   * or voices the phone stays awake, so then it is the Wi-Fi.
+   */
+  function lostHelp() {
+    $("lostHelp").textContent = kit && kit.isPaused() ? "Open Page Reader on your phone to go on." : "Keep Page Reader open on the same Wi-Fi. It picks up again by itself.";
+  }
+
   // ---- start --------------------------------------------------------------------------------------------------------
 
   kit = VediKit.start({
@@ -227,7 +242,8 @@
     onEnded: () => ask("ended"),
     onLoading: (media) => { if (screen === "idle" || screen === "end") showStarting(mediaTitle(media)); },
     onKey: onKey,
-    onPhoneLost: (on) => { $("lost").hidden = !on; },
+    onPhoneLost: (on) => { lostHelp(); $("lost").hidden = !on; },
+    onPaused: () => lostHelp(),
     // The phone is gone (or the end screen has sat 5 minutes): the waiting screen, ready for the next cast.
     onRest: () => { doc = null; chunk = null; spans = []; words = []; $("text").replaceChildren(); $("lost").hidden = true; show("idle"); },
     // Lost contact matters while something is being read or about to be, not on the waiting or end screen.

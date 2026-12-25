@@ -30,7 +30,7 @@
     HEARTBEAT_MS: 5000,     // the TV pings the phone this often
     PHONE_LOST_MS: 15000,   // this long without a word from a phone that answers pings: "Lost contact with your phone"
     FINISH_HOLD_MS: 2000,   // an item's finish counts only if it is still true this much later (a skip reports one)
-    KEY_THROTTLE_MS: 700,   // one remote action per press, at most this often
+    KEY_THROTTLE_MS: 700,   // one remote action per press, of a kind at most this often
     REST_MS: 300000,        // the end and a lost phone give way to the idle screen after 5 min (a still board burns in)
     TICK_MS: 1000,
     BACK_AGAIN_MS: 3000,    // stopOnLeave: "Press Back again to stop casting" shows this long; a Back within it leaves
@@ -163,7 +163,7 @@
     var S = {
       phone: null, lastHeard: 0, everHeard: false, ponged: false, lostSince: 0,
       playingId: null, endedFor: null, rested: null, paused: false, waiting: false, touch: false, tvName: '', heldTimers: {},
-      lastKeyAt: 0, restTimer: null, restKind: null, sent: [], seqs: {},
+      lastKeyAt: 0, lastBackAt: 0, lastMoveAt: 0, restTimer: null, restKind: null, sent: [], seqs: {},
       leaveUntil: 0, left: false
     };
     var context = null, player = null, stage = $(opts.stage || 'stage');
@@ -239,7 +239,8 @@
       S.lostSince = on ? now() - (agoMs || 0) : 0;
       cls(body, 'vk-lost', on);
       // restAfterLost: false leaves a lost phone's rest to the page (Web to TV keeps its board while the video plays).
-      if (on) { if (opts.restAfterLost !== false) restAfter('lost'); } else if (S.restKind === 'lost') cancelRest();
+      // A rest already counting (after the end) goes on: it is over sooner, and the phone's return must not call it off.
+      if (on) { if (opts.restAfterLost !== false && !S.restTimer) restAfter('lost'); } else if (S.restKind === 'lost') cancelRest();
       lostTimer();
       call('onPhoneLost', !!on);
     }
@@ -301,7 +302,7 @@
         // It remembers which item it put away, so a late status for it doesn't bring "Starting" back (FAM-120).
         S.rested = S.playingId ? { id: S.playingId, kind: k } : null;
         S.playingId = null; S.endedFor = null;
-        if (k === 'lost') { S.lostSince = 0; cls(body, 'vk-lost', false); call('onPhoneLost', false); }
+        if (S.lostSince && opts.restAfterLost !== false) { S.lostSince = 0; cls(body, 'vk-lost', false); call('onPhoneLost', false); }
         call('onRest', k);
       }, T.REST_MS);
     }
@@ -356,6 +357,7 @@
     /** A new start of an item the rest put away: a load, or (the phone still there) playing again. */
     function startedAgain(loading) {
       if (S.rested && (loading || S.rested.kind !== 'lost')) S.rested = null;
+      if (loading) S.endedFor = null; // the same item loaded again has an end of its own
     }
     function onMediaStatus(e) {
       var st = e && e.mediaStatus;
@@ -414,7 +416,12 @@
       document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') leave('home'); });
     }
 
-    // ---- keys: one action per press, at most every 0.7 s; repeats ignored (D-113) ---------------------------------------
+    // The limit is for a press that comes twice (D-113), so each kind of key keeps its own 0.7 s: a Pause pressed soon
+    // after Right is no repeat of it (C-318). One press may come as two keys of a kind (OK and Play/Pause, Right and Next).
+    // Web to TV's page sets lastKeyAt itself, at the release of OK.
+    function keyKind(k) { return /^(ok|playpause|play|pause)$/.test(k) ? 'lastKeyAt' : k === 'back' ? 'lastBackAt' : 'lastMoveAt'; }
+
+    // ---- keys: one action per press, at most every 0.7 s for a kind; repeats ignored (D-113) ---------------------------------------
     function onKey(e) {
       var k = keyName(e);
       if (!k) return;
@@ -424,9 +431,9 @@
       if (e.repeat && !(typeof opts.allowRepeat === 'function' && call('allowRepeat', k, e))) return;
       // stopOnLeave: Back is the kit's (it asks, then leaves); never throttled, so a quick second press counts.
       if (opts.stopOnLeave && k === 'back') { backTwice(); return; }
-      var t = now();
-      if (t - S.lastKeyAt < T.KEY_THROTTLE_MS) return;
-      S.lastKeyAt = t;
+      var t = now(), kind = keyKind(k);
+      if (t - S[kind] < T.KEY_THROTTLE_MS) return;
+      S[kind] = t;
       call('onKey', k, e);
     }
     // Where the kit hears the keys (FAM-105; the final lab check, Dec 7, T1 and T3). On a Google TV the Cast framework
