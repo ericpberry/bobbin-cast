@@ -2,7 +2,8 @@
    kit since stage 4 (kit/kit.css, loaded first: the fonts as woff2, the greys, the 960 x 540 stage scaled to the screen,
    the idle footer, the paused chip, the speed corner, the message screens, the touch buttons, the word underline).
    This file keeps Page Reader's own: its violet #A690FF (B-6) and spoken tint #3B3458, and its screens. The Cast
-   template of the proposal's section 8: the dark page with a faint violet glow, the full wordmark, one line. Type: no
+   template of the proposal's section 8: the dark page with a faint violet glow, the full
+   wordmark, one line. The words being read, the end and the waiting page are the kit's (FAM-236 to FAM-238). Type: no
    text under 18 on the stage; section titles (the family title, B-18) and the paused chip at 15. Sizes times --scale,
    the TV text size from the phone (0.85 Small, 1 Medium, 1.2 Large). */
 :root {
@@ -12,57 +13,40 @@
 }
 audio { display: none; }
 .screen { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-.mono { font-family: var(--mono); font-size: calc(18px * var(--scale)); color: var(--secondary); }
-/* The family section title at TV size (proposal 14.3): Instrument Sans 600, 15, grey capitals, 0.1em. */
-.label { margin: 0; font-family: var(--body); font-size: 15px; font-weight: 600; line-height: 20px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--secondary); }
-.grow { flex: 1; }
-.top { display: flex; align-items: center; justify-content: space-between; }
+
+/* Reading and the end: the wordmark over the page, what is read under it, the progress line at the foot. */
+.page { padding: 30px 58px 46px; display: flex; flex-direction: column; }
+.top { flex: none; height: 32px; display: flex; align-items: center; justify-content: space-between; }
 /* The wordmark as given: the disc and "Page Reader", 5.512 times as wide as it is tall. */
-.wordmark { display: block; width: 132.3px; height: 24px; }
+.wordmark { display: block; width: 154.3px; height: 28px; }
+.title { flex: none; margin: 6px 0 0; font-family: var(--display); font-size: calc(22px * var(--scale)); line-height: 1.25; font-weight: 600; color: var(--tertiary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta { flex: none; margin: 2px 0 0; font-size: calc(18px * var(--scale)); line-height: 1.33; color: var(--secondary); }
+/* It wraps between its parts only (receiver.js drawMeta). */
+.meta span { white-space: nowrap; }
+.meta i { font-style: normal; }
+/* The words (the kit's reader) and the column beside them. They end above the paused chip, also with larger text. */
+.cols { flex: 1; min-height: 0; margin-top: 8px; margin-bottom: calc(8px + 16px * var(--scale)); display: flex; gap: 44px; }
+.bar { flex: none; display: flex; gap: 4px; }
+.bar > div { height: 5px; border-radius: 3px; background: var(--rule); overflow: hidden; }
+.bar > div > div { height: 5px; background: var(--accent); width: 0; }
+/* The chip stands where the line was, which moves down a little; the words stay where they are. */
+body.vk-paused-held:not(.touch) .bar { transform: translateY(18px); }
 
-/* idle: the Cast template */
-.idle { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
-  background: radial-gradient(ellipse 60% 55% at 50% 46%, rgba(166, 144, 255, 0.10), rgba(166, 144, 255, 0) 70%); }
-.wordmark-big { width: 330.7px; height: 60px; }
-.hint { margin: 0; font-size: calc(18px * var(--scale)); line-height: 1.33; color: var(--secondary); }
-
-/* reading */
-.reading { display: flex; }
-.main { flex: 1; padding: 34px 40px 28px 58px; display: flex; flex-direction: column; min-width: 0; }
-.title { margin: 18px 0 0; font-family: var(--display); font-size: calc(20px * var(--scale)); line-height: 1.25; font-weight: 700; color: var(--secondary);
-  font-variation-settings: "opsz" 20; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.meta { margin: 4px 0 0; }
-.text { margin: 22px 0 0; font-family: var(--display); font-size: calc(30px * var(--scale)); line-height: 1.4; font-weight: 600; color: var(--secondary);
-  font-variation-settings: "opsz" 30; overflow: hidden; max-height: 336px; }
-/* The sentence being said: Page Reader's violet tint; the word being said is underlined by the kit
-   (ui-highlight-word-underline: 2.5 px in violet 5 px below the baseline; the sentence's 2 px line without words). */
-.text .s { border-radius: 4px; transition: background-color 120ms, box-shadow 120ms, color 120ms; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.text .s.now { background: var(--spoken); box-shadow: 0 0 0 2px var(--spoken); color: var(--ink); }
-.bar { display: flex; gap: 4px; }
-.bar > div { height: 4px; border-radius: 2px; background: var(--rule); overflow: hidden; }
-.bar > div > div { height: 4px; background: var(--accent); width: 0; }
-.side { width: 300px; background: var(--surface); border-left: 1px solid var(--rule); padding: 38px 26px;
-  display: flex; flex-direction: column; gap: 12px; }
-.contents { display: flex; flex-direction: column; gap: 10px; overflow: hidden; max-height: 360px; }
-/* flex: none: a book's many sections must not squeeze each row below its line (clipped text on the lab TV, Nov 20). */
-.contents div { flex: none; display: flex; align-items: center; gap: 10px; font-size: 18px; line-height: 24px; color: var(--secondary);
-  white-space: nowrap; overflow: hidden; }
-/* The words carry the ellipsis: a flex box draws none on its own text (titles were cut mid-letter, Nov 22). */
-.contents div span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.contents div::before { content: ""; width: 6px; height: 6px; border-radius: 3px; flex: none; background: transparent; }
+/* What is in it, and what is next in the library. Its line ends above the progress line. */
+.side { flex: none; width: 260px; min-height: 0; border-left: 1px solid var(--rule); padding: 24px 0 0 28px; display: flex; flex-direction: column; gap: 22px; }
+.group { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+#nextBox { flex: none; }
+.side .vk-label { flex: none; font-size: 15px; }
+/* The mark on the section being read stands in the space beside the names. */
+.contents { min-height: 0; margin-left: -16px; padding-left: 16px; overflow: hidden; }
+.contents div { position: relative; font-size: 20px; line-height: 36px; color: var(--tertiary); }
+.contents div span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .contents div.now { color: var(--ink); font-weight: 600; }
-.contents div.now::before { background: var(--accent); }
-.next { margin: 0; font-size: 18px; line-height: 24px; color: var(--ink); }
-#nextBox { display: flex; flex-direction: column; gap: 10px; }
-
-/* end */
-.end { padding: 34px 58px; display: flex; flex-direction: column; }
-.endlabel { margin-top: 120px; }
-.big { margin: 10px 0 36px; font-family: var(--display); font-size: calc(36px * var(--scale)); line-height: 1.11; font-weight: 700; font-variation-settings: "opsz" 36; }
-#endNext { display: flex; flex-direction: column; gap: 10px; }
-#endNext .next { font-size: calc(20px * var(--scale)); line-height: 1.3; }
+.contents div.now::before { content: ""; position: absolute; left: -16px; top: 15px; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
+.next { margin: 0; font-size: 20px; line-height: 26px; color: var(--ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
 /* Smart displays with touch (Nest Hub): no side column; the kit's buttons instead of a remote (Spool D-134), centred
    at the bottom of the 1024 x 600 stage, so the text and the bar end above them. */
 body.touch .side { display: none; }
-body.touch .main { padding-bottom: 140px; }
+body.touch #reading { padding-bottom: 140px; }

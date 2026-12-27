@@ -61,10 +61,11 @@ body.touch .vk-paused-chip { display: none; }
 .vk-back-hint[hidden] { display: none; }
 
 /* The speed corner (row ui-speed-tv-page, Page Reader's): top right, Plex Mono 18, " · voicing…" while the TV waits
-   (once the wait has lasted 0.8 s: vk-waiting-held). */
+   (once the wait has lasted 0.8 s: vk-waiting-held). Not beside the Paused chip (FAM-234): the phone voices ahead during
+   a pause too, but nobody is waiting for it. */
 .vk-speed { font: 400 calc(18px * var(--scale)) / 1 var(--mono); color: var(--secondary); white-space: nowrap; }
 .vk-speed .vk-voicing { display: none; }
-body.vk-waiting-held .vk-speed .vk-voicing { display: inline; }
+body.vk-waiting-held:not(.vk-paused-held) .vk-speed .vk-voicing { display: inline; }
 
 /* The message screens (row ui-tv-missing-states, Web to TV's TvPhoneLost and Starting): the headline, the waiting bar
    under it in the app colour, a line, "Your place is kept", and the time it has been trying. */
@@ -113,10 +114,71 @@ body.vk-paused.touch nav.vk-touch .vk-i-pause { display: none; }
 .vk-text.vk-word-mode .s.now.nowords { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .vk-text.vk-word-mode .w.now { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2.5px; text-underline-offset: 5px; }
 
+/* Reading along (FAM-236; kit.js reader): the words being read large and in the middle of the free room. The page gives the
+   box that room (flex: 1) and the sentence's tint (--spoken); it sets no side margin on it, which the tint needs. Sizes:
+   the reader's 40, 36, 32 or 28 for the spoken sentence, 26 round it. */
+.vk-read { flex: 1; min-width: 0; min-height: 0; margin-left: -8px; margin-right: -8px; padding: 0 8px; overflow: hidden; display: flex; flex-direction: column; justify-content: center;
+  font-family: var(--read-font, var(--display)); font-weight: 600; color: var(--secondary); }
+.vk-read-in { flex: none; display: flex; flex-direction: column; gap: 14px; }
+.vk-row { margin: 0 -8px; padding: 0 8px; font-size: calc(26px * var(--scale)); line-height: 1.34; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.vk-row.at { position: relative; display: block; overflow: visible; }
+.vk-row[hidden] { display: none; }
+.vk-row .s { border-radius: 6px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.vk-row .s.now, .vk-still-text .plain { color: var(--ink); }
+.vk-row .s.now { background: var(--spoken, var(--raised)); box-shadow: 0 0 0 4px var(--spoken, var(--raised)); }
+/* Longer than the room: whole lines, the tint inside its line so that no sliver of the next one shows. */
+.vk-read-in.moves { display: block; overflow: hidden; margin: 0 -8px; padding: 0 8px; }
+.moves .vk-row.at { transition: transform 300ms ease; margin: 0; padding: 0; }
+.moves .vk-row .s.now { box-shadow: 4px 0 0 var(--spoken, var(--raised)), -4px 0 0 var(--spoken, var(--raised)); }
+
+/* The small capitals over a group on a TV page (row ui-type-section-title at TV size). */
+.vk-label { margin: 0; font: 600 calc(15px * var(--scale)) / 1.33 var(--body); letter-spacing: 0.1em; text-transform: uppercase; color: var(--secondary); }
+
+/* A faint light in the app's colour behind the waiting and the end page. */
+.vk-idle::before, .vk-glow::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; opacity: 0.1; pointer-events: none;
+  background: radial-gradient(ellipse 60% 55% at 50% 46%, var(--accent), rgba(17, 19, 23, 0) 70%); }
+.vk-idle > *, .vk-glow > * { position: relative; }
+.vk-idle > .vk-foot { position: absolute; }
+
+/* The waiting page (FAM-238; kit.js waitingPage): the wordmark 60 high, the line, and the bar, which keeps its place while it
+   is not shown so that the name doesn't move when the phone asks. */
+.vk-idle { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; }
+.vk-idle .vk-wordmark { display: block; height: 60px; }
+.vk-ready { margin: 0; font-size: calc(20px * var(--scale)); line-height: 1.33; color: var(--secondary); }
+.vk-idle .vk-bar.off { visibility: hidden; }
+
+/* The end, with what comes next (FAM-237; kit.js endPage). */
+.vk-end { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+/* Nothing in it shrinks: a heading squeezed by the others was cut through a line (FAM-259); kit.js takes whole lines instead. */
+.vk-end > * { flex: none; }
+.vk-end-title { margin: 10px 0 0; box-sizing: content-box; padding: 0 12px; max-width: 780px; font: 700 calc(44px * var(--scale)) / 1.14 var(--display); color: var(--ink); text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.vk-end-line { margin: 12px 0 0; max-width: 780px; font-size: calc(20px * var(--scale)); line-height: 1.33; color: var(--secondary); }
+.vk-next-label { margin-top: 40px; }
+.vk-next { display: flex; justify-content: center; gap: 22px; margin: 12px 0 16px; max-width: 100%; }
+.vk-next-card { width: 560px; min-width: 0; padding: 18px 20px; display: flex; align-items: center; gap: 18px; text-align: left; border: 0; border-radius: 14px;
+  background: var(--surface); color: var(--ink); font: inherit; outline: 3px solid transparent; outline-offset: 2px; }
+.vk-next-card.sel { outline-color: var(--accent); }
+.vk-next.many { align-self: stretch; }
+.vk-next.many .vk-next-card { flex: 1 1 0; width: auto; align-items: flex-start; }
+.vk-next.many .vk-go { display: none; }
+.vk-kind { flex: none; width: 52px; height: 52px; border-radius: 12px; background: var(--spoken, var(--raised)); display: flex; align-items: center; justify-content: center; }
+.vk-kind svg { width: 28px; height: 28px; }
+.vk-next-words { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.vk-next-title { font-size: calc(22px * var(--scale)); line-height: 1.25; font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.vk-next.many .vk-next-title { font-size: calc(20px * var(--scale)); -webkit-line-clamp: 3; }
+.vk-next-line { font-size: calc(18px * var(--scale)); line-height: 1.33; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vk-next-status { font: 600 calc(15px * var(--scale)) / 1.33 var(--body); letter-spacing: 0.06em; color: var(--secondary); }
+.vk-next-status.live { color: var(--live, #FF5A4E); }
+.vk-next-status.live::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
+/* The play sign says what OK does. */
+.vk-go { flex: none; width: 26px; height: 26px; color: var(--accent); }
+.vk-end-hint { margin: 0; font-size: calc(18px * var(--scale)); line-height: 1.33; color: var(--secondary); }
+
 /* Where the remote is (B-16): a 3 px ring in the app colour held off by a 2 px gap in the page colour. */
 .vk-ring { outline: 3px solid transparent; outline-offset: 2px; }
 .vk-ring:focus, .vk-ring.sel { outline-color: var(--accent); }
 
 /* Reduced motion: the phone's setting (body.still) or the TV's own. */
 body.still *, body.still *::before, body.still *::after { transition: none !important; animation: none !important; }
-@media (prefers-reduced-motion: reduce) { .vk-bar::after, .vk-spin::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vk-bar::after, .vk-spin::after { animation: none; } .moves .vk-row.at { transition: none; } }

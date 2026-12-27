@@ -6,8 +6,8 @@
 //   doc     phone → TV  the item's outline: id, title, site, sections [{title, ms}], speed, next, scale, underline
 //   chunk   phone → TV  the chunk's text, sentences and words [{start, end, from, to}], section, progress
 //   status  phone → TV  speed, paused, voicing, scale, underline
-//   end     phone → TV  the item finished; next
-//   want / ended / next / previous / toggle   TV → phone
+//   end     phone → TV  the item finished; next (a title), nextId, nextKind, nextLine (an older app sends the title alone)
+//   want / ended / next / previous / toggle   TV → phone; play {id}: the end page's next item
 // and the kit's envelope: hello {v, tvName}, ping and pong both ways. scale is the TV text size (0.85 Small, 1 Medium,
 // 1.2 Large) and underline the phone's "Underline the spoken word" switch; without them, Medium and on. The page
 // decides when a chunk starts from its own player and asks for it by id (D-113). ES2017 only (old Cast firmware).
@@ -27,9 +27,26 @@
   let doc = null;       // the last doc message
   let chunk = null;     // the chunk being shown
   let speed = 1;
-  let spans = [];       // the kit's sentence spans for the chunk: [{ el, start, end, words: [{ el, start, end }] }]
-  let words = [];       // every word span: [{ el, start, end }]
   let screen = "idle";
+
+  // The kit's pages (FAM-236 to FAM-238): the words being read, the end with what comes next, the waiting page.
+  const read = VediKit.reader("text");
+  const end = VediKit.endPage("endBox", {
+    // OK on the card: the phone plays the item it named. If nothing comes in half a minute, the end is back.
+    onPlay: (item) => { ask("play", { id: item.id }); showStarting(item.title); },
+    onBack: () => { if (screen === "starting") showEnd(); }
+  });
+  VediKit.waitingPage("idle", { app: "Page Reader", verb: "read" });
+
+  // The phone's icons for what an item is (the family's Globe, Document, Scan, Book, TextLines).
+  const KINDS = {
+    Web: "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0zM3.5 12h17M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5s-1.1 5.9-3.6 8.5c-2.5-2.6-3.6-5.4-3.6-8.5s1.1-5.9 3.6-8.5z",
+    Pdf: "M6.5 3h7.5l4.5 4.5V21h-12zM14 3v4.5h4.5M9.5 12.5h5M9.5 16h5",
+    Scan: "M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 10h8M8 14h5",
+    Epub: "M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19",
+    Text: "M5 6h14M5 10.5h14M5 15h9"
+  };
+  KINDS.Docx = KINDS.Pdf;
 
   function show(name) {
     screen = name;
@@ -57,22 +74,28 @@
     // ui-tv-text-size: Small, Medium, Large from the phone's "Text on TV" (0.85, 1, 1.2).
     if (m.scale != null && isFinite(Number(m.scale))) {
       document.documentElement.style.setProperty("--scale", String(Math.min(1.5, Math.max(0.75, Number(m.scale)))));
+      lastSecond = -1;
     }
     // ui-highlight-word-underline: the phone's switch; off, a line under the sentence instead of the word.
-    if (m.underline != null) $("text").classList.toggle("vk-word-mode", m.underline !== false);
+    if (m.underline != null) read.wordMode(m.underline !== false);
   }
 
   function renderDoc(m) {
     doc = m;
+    end.arrived();
     settings(m);
     $("title").textContent = m.title || "";
     const box = $("contents");
     // The words in their own span: a row is a flex box (dot, words), and a flex box draws no ellipsis (run 2026-11-22-rc).
-    box.replaceChildren(...(m.sections || []).map((s) => { const d = el("div"); d.appendChild(el("span", null, s.title)); return d; }));
+    const sections = m.sections || [];
+    box.replaceChildren(...sections.map((s) => { const d = el("div"); d.appendChild(el("span", null, s.title)); return d; }));
+    // The column shows while there is something in it; without it the words have the whole width.
+    $("contentsBox").hidden = sections.length < 2;
+    VediKit.side("side", sections.length > 1 || !!m.next);
     $("nextBox").hidden = !m.next;
     $("next").textContent = m.next || "";
     const bar = $("bar");
-    bar.replaceChildren(...(m.sections || []).map((s) => {
+    bar.replaceChildren(...sections.map((s) => {
       const seg = el("div");
       seg.style.flex = String(Math.max(1, s.ms));
       seg.appendChild(el("div"));
@@ -84,78 +107,71 @@
     if (screen !== "reading") showStarting(m.title);
   }
 
-  /** The chunk's text as the kit's sentence spans holding word spans, so both highlight layers are CSS classes. */
+  /** The chunk's text for the kit's reader: its sentences, each with its own words. */
   function renderChunk(m) {
     chunk = m;
-    const text = m.text || "";
     const ws = m.words || [];
-    const sentences = (m.sentences || []).map((s) => ({ start: s.start, end: s.end, from: s.from, to: s.to,
-      words: ws.filter((w) => w.from >= s.from && w.to <= s.to) }));
-    const built = VediKit.spokenText(text, sentences);
-    spans = built.spans;
-    words = built.words;
-    $("text").replaceChildren(built.el);
+    read.set(m.text || "", (m.sentences || []).map((s) => ({ start: s.start, end: s.end, from: s.from, to: s.to,
+      words: ws.filter((w) => w.from >= s.from && w.to <= s.to) })));
     lastSecond = -1;
     // Shown first: the Contents keeps the section being read in view by measuring it, which a hidden box can't.
     if (screen !== "reading") show("reading");
     markSection();
+    draw();
   }
 
+  let sideHigh = 0;
   function markSection() {
+    sideHigh = $("side").clientHeight;
     for (const [i, d] of [...$("contents").children].entries()) d.classList.toggle("now", i === chunk.section);
-    // A long Contents scrolls (it is cut at its box): keep the section being read in the middle of what shows.
+    // A long Contents shows whole rows, as many as there is room for, with the section being read in the middle.
     const box = $("contents"), current = box.querySelector(".now");
-    if (current) box.scrollTop = Math.max(0, current.offsetTop - box.offsetTop - (box.clientHeight - current.offsetHeight) / 2);
-  }
-
-  /**
-   * PR-108: while paused the chip stands at the bottom left, and eight lines of text reached under it (the Lab TV, Dec
-   * 11). The text then ends above the chip, on a whole line, with the word or sentence it stopped at ([at]) in view.
-   * Playing ([at] null), and on a touch display (no chip), it has its whole box.
-   */
-  let fitted = "";
-  function fit(at) {
-    const box = $("text"), chip = $("paused");
     box.style.maxHeight = "";
-    box.scrollTop = 0;
-    if (!at || !chip.offsetHeight) return;
-    const room = chip.offsetTop - 8 - box.offsetTop;
-    if (box.offsetHeight <= room) return;
-    const line = parseFloat(getComputedStyle(box).lineHeight);
-    const height = Math.max(1, Math.floor(room / line)) * line;
-    box.style.maxHeight = `${height}px`;
-    const bottom = at.el.offsetTop - box.offsetTop + at.el.offsetHeight;
-    box.scrollTop = Math.max(0, Math.ceil((bottom - height) / line)) * line;
+    if (!current || !box.clientHeight) return;
+    const row = current.offsetHeight, room = Math.max(1, Math.floor((box.clientHeight + 1) / row));
+    if (box.children.length <= room) return;
+    box.style.maxHeight = `${room * row}px`;
+    box.scrollTop = Math.max(0, chunk.section - Math.floor((room - 1) / 2)) * row;
+  }
+
+  /** The line under the title. It wraps at its dots, and a dot at a line's end isn't drawn (PR-170; the family's row rule). */
+  function drawMeta(parts) {
+    const box = $("meta");
+    if (box.textContent !== parts.join(" · ")) {
+      const all = parts.map((p, i) => { const e = el("span", null, p); if (i < parts.length - 1) e.appendChild(el("i", null, " ·")); return e; });
+      box.replaceChildren(...all.reduce((out, e) => out.concat(out.length ? [" ", e] : [e]), []));
+    }
+  }
+  /** Looked at each time, also while paused: the font may come, and the size change, after the words. */
+  function hideDots() {
+    const shown = [...$("meta").children];
+    shown.forEach((e, i) => { if (shown[i + 1]) e.lastChild.style.visibility = shown[i + 1].offsetTop > e.offsetTop ? "hidden" : ""; });
   }
 
   /**
-   * Every frame: the spoken sentence (the last one started; the first before any) and word (while it is said) from the
-   * page's own audio clock, the meta line, and the bar.
+   * Every frame: the spoken sentence and word (the kit's reader) from the page's own audio clock, the meta line, and the bar.
    */
   let lastSecond = -1;
   function tick() {
     requestAnimationFrame(tick);
+    draw();
+  }
+  function draw() {
     if (screen !== "reading" || !chunk) return;
     const t = now();
-    let si = -1;
-    for (let i = 0; i < spans.length; i++) if (spans[i].start <= t) si = i;
-    if (si < 0 && spans.length) si = 0;
-    spans.forEach((s, i) => s.el.classList.toggle("now", i === si));
-    let wi = -1;
-    for (let i = 0; i < words.length; i++) if (words[i].start <= t && t < words[i].end + 60) wi = i;
-    words.forEach((w, i) => w.el.classList.toggle("now", i === wi));
-    // The chip itself, not the class: from vedi-family v41 the kit shows it only once the pause has lasted 0.8 s.
-    const held = document.body.classList.contains("vk-paused") && $("paused").offsetHeight ? [chunk.id, si, wi, document.documentElement.style.getPropertyValue("--scale")].join("|") : "";
-    if (held !== fitted) { fitted = held; fit(held ? (words[wi] || spans[si]) : null); }
+    read.draw(t);
     const sec = Math.floor(t / 1000);
-    if (sec === lastSecond) return;
+    if (sec === lastSecond) return hideDots();
     lastSecond = sec;
     const pr = chunk.progress || { heardMs: 0, totalMs: 0 };
     const heard = pr.heardMs + t;
     const sections = (doc && doc.sections) || [];
     const parts = [doc && doc.site, sections.length > 1 ? `Section ${chunk.section + 1} of ${sections.length}` : null,
       pr.totalMs ? `${minutes((pr.totalMs - heard) / (speed || 1))} left` : null].filter(Boolean);
-    $("meta").textContent = parts.join(" · ");
+    drawMeta(parts);
+    hideDots();
+    // The room beside the words changes with the line above them and with the text size.
+    if ($("side").clientHeight !== sideHigh) markSection();
     let start = 0;
     for (const [i, seg] of [...$("bar").children].entries()) {
       const ms = sections[i] ? sections[i].ms : 0;
@@ -165,11 +181,13 @@
     }
   }
 
-  /** ui-tv-end: Page Reader's end screen; the waiting screen after 5 minutes (the kit's rest). */
+  /** ui-tv-end: the kit's end page; the waiting screen after 5 minutes (the kit's rest). */
   function renderEnd(m) {
-    $("endTitle").textContent = doc ? doc.title : "";
-    $("endNext").hidden = !m.next;
-    $("endNextTitle").textContent = m.next || "";
+    end.draw({ label: "Finished", title: doc ? doc.title : "", nextLabel: "Next in your library",
+      next: m.next ? { id: m.nextId || null, title: m.next, line: m.nextLine || "", icon: KINDS[m.nextKind] || KINDS.Text } : null });
+    showEnd();
+  }
+  function showEnd() {
     show("end");
     if (kit) kit.restAfter("end");
   }
@@ -201,9 +219,10 @@
   /**
    * ui-tv-remote-keys, update plan T3: on the text, Left/Right step a sentence (the phone's step: the first Left goes to
    * the start of the sentence, another within 3 s to the one before), and so do the track and rewind/fast-forward keys;
-   * OK and Play/Pause play or pause. Back is the kit's (stopOnLeave): it asks first, then stops casting.
+   * OK and Play/Pause play or pause. On the end page OK plays the next item. Back is the kit's (stopOnLeave): it asks first, then stops casting.
    */
   function onKey(k) {
+    if (screen === "end") return void end.key(k);
     if (screen !== "reading") return;
     const paused = kit ? kit.isPaused() : false;
     if (k === "right" || k === "next" || k === "forward") ask("next");
@@ -245,7 +264,7 @@
     onPhoneLost: (on) => { lostHelp(); $("lost").hidden = !on; },
     onPaused: () => lostHelp(),
     // The phone is gone (or the end screen has sat 5 minutes): the waiting screen, ready for the next cast.
-    onRest: () => { doc = null; chunk = null; spans = []; words = []; $("text").replaceChildren(); $("lost").hidden = true; show("idle"); },
+    onRest: () => { doc = null; chunk = null; read.clear(); $("lost").hidden = true; show("idle"); },
     // Lost contact matters while something is being read or about to be, not on the waiting or end screen.
     watching: () => screen === "reading" || screen === "starting",
     // A browser with ?preview=: the kit calls this before start() returns, so the page takes the kit here.
@@ -288,6 +307,6 @@
     if (state === "paused") kit.setPaused(true);
     else if (state === "voicing") kit.setWaiting(true);
     else if (state === "lost") kit.setLost(true, 24000);
-    else if (state === "end") onMessage({ type: "end", next: "Q3 Board Packet" });
+    else if (state === "end") onMessage({ type: "end", next: "Q3 Board Packet", nextId: "doc:2", nextKind: "Pdf", nextLine: "PDF · 41 pages · 1 h 12 min" });
   }
 })();

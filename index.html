@@ -35,34 +35,36 @@
   <audio id="audio"></audio>
   <div id="stage">
 
-    <main id="idle" class="screen idle">
-      <img class="wordmark-big" src="wordmark.svg" alt="Page Reader">
-      <p class="hint">Ready to read from Page Reader on your phone</p>
+    <!-- The kit's waiting page (FAM-238): it adds "Ready to read from Page Reader on your phone". -->
+    <main id="idle" class="screen">
+      <img class="vk-wordmark" src="wordmark.svg" alt="Page Reader">
       <div class="vk-foot"><span class="vk-tv"></span><span>No history is kept on this TV</span></div>
     </main>
 
-    <main id="reading" class="screen reading" hidden>
-      <section class="main">
-        <header class="top">
-          <img class="wordmark" src="wordmark.svg" alt="Page Reader">
-          <!-- ui-speed-tv-page: the kit's speed corner; " · voicing…" while the phone voices the next part. -->
-          <span class="vk-speed" hidden><span id="speed" class="vk-speed-value"></span><span class="vk-voicing"> · voicing…</span></span>
-        </header>
-        <h1 id="title" class="title"></h1>
-        <p id="meta" class="mono meta"></p>
-        <div id="text" class="text vk-text vk-word-mode"></div>
-        <div class="grow"></div>
-        <div id="bar" class="bar"></div>
-      </section>
-      <aside class="side">
-        <p class="label">Contents</p>
-        <div id="contents" class="contents"></div>
-        <div class="grow"></div>
-        <div id="nextBox" hidden>
-          <p class="label">Next in your library</p>
-          <p id="next" class="next"></p>
-        </div>
-      </aside>
+    <main id="reading" class="screen page" hidden>
+      <header class="top">
+        <img class="wordmark" src="wordmark.svg" alt="Page Reader">
+        <!-- ui-speed-tv-page: the kit's speed corner; " · voicing…" while the phone voices the next part. -->
+        <span class="vk-speed" hidden><span id="speed" class="vk-speed-value"></span><span class="vk-voicing"> · voicing…</span></span>
+      </header>
+      <h1 id="title" class="title"></h1>
+      <p id="meta" class="meta"></p>
+      <div class="cols">
+        <!-- The words being read (FAM-236): the kit's reader. -->
+        <div id="text"></div>
+        <!-- Only while it has something to show (VediKit.side). -->
+        <aside id="side" class="side">
+          <div id="contentsBox" class="group">
+            <p class="vk-label">Contents</p>
+            <div id="contents" class="contents"></div>
+          </div>
+          <div id="nextBox" class="group" hidden>
+            <p class="vk-label">Next in your library</p>
+            <p id="next" class="next"></p>
+          </div>
+        </aside>
+      </div>
+      <div id="bar" class="bar"></div>
       <!-- The family's one paused chip (ui-tv-paused); not on touch displays, where the Play button says it. -->
       <span id="paused" class="vk-paused-chip"><span class="vk-glyph">❚❚</span> Paused</span>
       <!-- Touch displays (ui-tv-touch-buttons): the family's SVG buttons, drawn by the kit; Page Reader's steps. -->
@@ -73,15 +75,10 @@
       </nav>
     </main>
 
-    <main id="end" class="screen end" hidden>
+    <!-- The kit's end page (FAM-237): "Finished", the title, and the next item, which OK plays. -->
+    <main id="end" class="screen page vk-glow" hidden>
       <header class="top"><img class="wordmark" src="wordmark.svg" alt="Page Reader"></header>
-      <p class="label endlabel">Finished</p>
-      <h1 id="endTitle" class="big"></h1>
-      <div id="endNext" hidden>
-        <p class="label">Next in your library</p>
-        <p id="endNextTitle" class="next"></p>
-        <p class="hint">Choose it on your phone to keep listening.</p>
-      </div>
+      <div id="endBox"></div>
     </main>
 
     <!-- ui-tv-missing-states: the phone's first part is on its way (the item's title from the LOAD or the outline). -->
